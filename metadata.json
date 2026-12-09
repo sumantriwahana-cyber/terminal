@@ -1,0 +1,6 @@
+{
+  "name": "Quantum AI",
+  "description": "QUANTUM AI LIVE TRADING TERMINAL — Real-time market data streaming, EMA Slope + ATR chart engine, hybrid ML + Gemini AI analysis, independent risk management, broker gateway integration, and backtesting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

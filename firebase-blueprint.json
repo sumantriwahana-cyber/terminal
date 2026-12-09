@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "TraderProfile": {
+      "title": "TraderProfile",
+      "description": "Authenticated trader profile and role metadata isolated to the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the trader." },
+        "displayName": { "type": "string", "description": "Trader display name." },
+        "email": { "type": "string", "description": "Trader email from Google Sign-In." },
+        "role": { "type": "string", "enum": ["TRADER"], "description": "RBAC role assigned at registration." },
+        "activeMode": { "type": "string", "enum": ["ANALYSIS", "DEMO", "LIVE"], "description": "Active terminal execution mode." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "role", "activeMode", "createdAt", "updatedAt"]
+    },
+    "RiskSettingsDoc": {
+      "title": "RiskSettingsDoc",
+      "description": "Independent risk management parameters enforced before any trade execution.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "riskPercentage": { "type": "number" },
+        "fixedLot": { "type": "number" },
+        "useRiskSizing": { "type": "boolean" },
+        "maxOpenPositions": { "type": "integer" },
+        "maxDailyLossPct": { "type": "number" },
+        "maxEquityDrawdownPct": { "type": "number" },
+        "maxSpreadPips": { "type": "number" },
+        "maxSlippagePips": { "type": "number" },
+        "maxOrderVolume": { "type": "number" },
+        "defaultStopLossAtrMult": { "type": "number" },
+        "defaultTakeProfitAtrMult": { "type": "number" },
+        "trailingStopEnabled": { "type": "boolean" },
+        "autoTradingEnabled": { "type": "boolean" },
+        "emergencyStopActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "riskPercentage", "fixedLot", "useRiskSizing",
+        "maxOpenPositions", "maxDailyLossPct", "maxEquityDrawdownPct",
+        "maxSpreadPips", "maxSlippagePips", "maxOrderVolume",
+        "defaultStopLossAtrMult", "defaultTakeProfitAtrMult",
+        "trailingStopEnabled", "autoTradingEnabled", "emergencyStopActive",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BrokerProfileDoc": {
+      "title": "BrokerProfileDoc",
+      "description": "Non-secret broker or MT5 gateway connection profile metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "providerType": { "type": "string", "enum": ["PAPER_DEMO", "MT5_GATEWAY", "REST_BROKER"] },
+        "gatewayUrl": { "type": "string" },
+        "accountMode": { "type": "string", "enum": ["DEMO", "LIVE"] },
+        "accountCurrency": { "type": "string" },
+        "leverage": { "type": "integer" },
+        "initialDemoBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "providerType", "gatewayUrl",
+        "accountMode", "accountCurrency", "leverage", "initialDemoBalance",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "TradeLogDoc": {
+      "title": "TradeLogDoc",
+      "description": "Realized closed trade record from connected broker or demo engine.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ticket": { "type": "string" },
+        "symbol": { "type": "string" },
+        "side": { "type": "string", "enum": ["BUY", "SELL"] },
+        "accountMode": { "type": "string", "enum": ["DEMO", "LIVE"] },
+        "executionSource": { "type": "string", "enum": ["MANUAL", "AI_ASSISTED", "AUTO"] },
+        "volume": { "type": "number" },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "takeProfit": { "type": "number" },
+        "realizedPnL": { "type": "number" },
+        "commission": { "type": "number" },
+        "sessionName": { "type": "string" },
+        "closeReason": { "type": "string" },
+        "openedAtMs": { "type": "integer" },
+        "closedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "ticket", "symbol", "side", "accountMode", "executionSource",
+        "volume", "entryPrice", "exitPrice", "stopLoss", "takeProfit",
+        "realizedPnL", "commission", "sessionName", "closeReason",
+        "openedAtMs", "closedAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "JournalEntryDoc": {
+      "title": "JournalEntryDoc",
+      "description": "Trader journal entry with setup tag, market regime, and discipline rating.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "symbol": { "type": "string" },
+        "tradeTicket": { "type": "string" },
+        "setupTag": { "type": "string" },
+        "marketRegime": { "type": "string" },
+        "emotionRating": { "type": "integer" },
+        "notes": { "type": "string" },
+        "lessonsLearned": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "symbol", "tradeTicket", "setupTag", "marketRegime",
+        "emotionRating", "notes", "lessonsLearned", "createdAt", "updatedAt"
+      ]
+    },
+    "TerminalNotificationDoc": {
+      "title": "TerminalNotificationDoc",
+      "description": "Trading signal, execution, risk alert, and connection notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["SIGNAL", "EXECUTION", "RISK", "CONNECTION"] },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "symbol": { "type": "string" },
+        "acknowledged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "category", "severity", "title", "message",
+        "symbol", "acknowledged", "createdAt", "updatedAt"
+      ]
+    },
+    "BacktestRunDoc": {
+      "title": "BacktestRunDoc",
+      "description": "Saved historical walk-forward backtest run summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "symbol": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "strategyName": { "type": "string" },
+        "totalTrades": { "type": "integer" },
+        "winRatePct": { "type": "number" },
+        "profitFactor": { "type": "number" },
+        "maxDrawdownPct": { "type": "number" },
+        "netReturnPct": { "type": "number" },
+        "outOfSampleAccuracyPct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "symbol", "timeframe", "strategyName", "totalTrades",
+        "winRatePct", "profitFactor", "maxDrawdownPct", "netReturnPct",
+        "outOfSampleAccuracyPct", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/TraderProfile" },
+      "description": "Authenticated trader profile document."
+    },
+    "/users/{userId}/risk_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RiskSettingsDoc" },
+      "description": "User risk management guardrail settings."
+    },
+    "/users/{userId}/broker_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/BrokerProfileDoc" },
+      "description": "Non-secret broker or MT5 gateway connection profiles."
+    },
+    "/users/{userId}/trade_logs/{tradeId}": {
+      "schema": { "$ref": "#/entities/TradeLogDoc" },
+      "description": "Realized trading history logs."
+    },
+    "/users/{userId}/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntryDoc" },
+      "description": "Trading journal notes and setup reviews."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/TerminalNotificationDoc" },
+      "description": "Terminal signal and risk notifications."
+    },
+    "/users/{userId}/backtest_runs/{runId}": {
+      "schema": { "$ref": "#/entities/BacktestRunDoc" },
+      "description": "Saved historical backtest summaries."
+    }
+  }
+}

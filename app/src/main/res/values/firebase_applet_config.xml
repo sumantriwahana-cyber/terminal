@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-quantuma-1fda5ecc-0601-4440-86fd-4075809e8c83</string>
+    <string name="recaptcha_site_key" translatable="false">6LcD6kIuAAAAAEXD7Vl5LWYpyMK2yiJoVqRPbS0f</string>
+</resources>

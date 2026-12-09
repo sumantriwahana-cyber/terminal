@@ -1,0 +1,335 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampsCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimestampsUpdate(data, prev) {
+      return data.createdAt == prev.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidTraderProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.role is string && data.role == 'TRADER' &&
+             data.activeMode is string && data.activeMode in ['ANALYSIS', 'DEMO', 'LIVE'];
+    }
+
+    function isValidRiskSettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.riskPercentage is number && data.riskPercentage >= 0.1 && data.riskPercentage <= 10.0 &&
+             data.fixedLot is number && data.fixedLot >= 0.001 && data.fixedLot <= 100.0 &&
+             data.useRiskSizing is bool &&
+             data.maxOpenPositions is int && data.maxOpenPositions >= 1 && data.maxOpenPositions <= 50 &&
+             data.maxDailyLossPct is number && data.maxDailyLossPct >= 0.5 && data.maxDailyLossPct <= 50.0 &&
+             data.maxEquityDrawdownPct is number && data.maxEquityDrawdownPct >= 1.0 && data.maxEquityDrawdownPct <= 80.0 &&
+             data.maxSpreadPips is number && data.maxSpreadPips >= 0.1 && data.maxSpreadPips <= 500.0 &&
+             data.maxSlippagePips is number && data.maxSlippagePips >= 0.0 && data.maxSlippagePips <= 100.0 &&
+             data.maxOrderVolume is number && data.maxOrderVolume >= 0.01 && data.maxOrderVolume <= 1000.0 &&
+             data.defaultStopLossAtrMult is number && data.defaultStopLossAtrMult >= 0.5 && data.defaultStopLossAtrMult <= 10.0 &&
+             data.defaultTakeProfitAtrMult is number && data.defaultTakeProfitAtrMult >= 0.5 && data.defaultTakeProfitAtrMult <= 20.0 &&
+             data.trailingStopEnabled is bool &&
+             data.autoTradingEnabled is bool &&
+             data.emergencyStopActive is bool;
+    }
+
+    function isValidBrokerProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.providerType is string && data.providerType in ['PAPER_DEMO', 'MT5_GATEWAY', 'REST_BROKER'] &&
+             data.gatewayUrl is string && data.gatewayUrl.size() <= 300 &&
+             data.accountMode is string && data.accountMode in ['DEMO', 'LIVE'] &&
+             data.accountCurrency is string && data.accountCurrency.size() >= 2 && data.accountCurrency.size() <= 10 &&
+             data.leverage is int && data.leverage >= 1 && data.leverage <= 1000 &&
+             data.initialDemoBalance is number && data.initialDemoBalance >= 100.0 && data.initialDemoBalance <= 10000000.0;
+    }
+
+    function isValidTradeLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.ticket is string && data.ticket.size() >= 1 && data.ticket.size() <= 64 &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 24 &&
+             data.side is string && data.side in ['BUY', 'SELL'] &&
+             data.accountMode is string && data.accountMode in ['DEMO', 'LIVE'] &&
+             data.executionSource is string && data.executionSource in ['MANUAL', 'AI_ASSISTED', 'AUTO'] &&
+             data.volume is number && data.volume > 0.0 && data.volume <= 10000.0 &&
+             data.entryPrice is number && data.entryPrice > 0.0 &&
+             data.exitPrice is number && data.exitPrice > 0.0 &&
+             data.stopLoss is number && data.stopLoss >= 0.0 &&
+             data.takeProfit is number && data.takeProfit >= 0.0 &&
+             data.realizedPnL is number &&
+             data.commission is number && data.commission >= 0.0 &&
+             data.sessionName is string && data.sessionName.size() >= 1 && data.sessionName.size() <= 32 &&
+             data.closeReason is string && data.closeReason.size() >= 1 && data.closeReason.size() <= 64 &&
+             data.openedAtMs is int && data.openedAtMs > 0 &&
+             data.closedAtMs is int && data.closedAtMs >= data.openedAtMs;
+    }
+
+    function isValidJournalEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 24 &&
+             data.tradeTicket is string && data.tradeTicket.size() <= 64 &&
+             data.setupTag is string && data.setupTag.size() >= 1 && data.setupTag.size() <= 40 &&
+             data.marketRegime is string && data.marketRegime.size() >= 1 && data.marketRegime.size() <= 40 &&
+             data.emotionRating is int && data.emotionRating >= 1 && data.emotionRating <= 5 &&
+             data.notes is string && data.notes.size() >= 1 && data.notes.size() <= 2000 &&
+             data.lessonsLearned is string && data.lessonsLearned.size() <= 1000;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.category is string && data.category in ['SIGNAL', 'EXECUTION', 'RISK', 'CONNECTION'] &&
+             data.severity is string && data.severity in ['INFO', 'WARNING', 'CRITICAL'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.symbol is string && data.symbol.size() <= 24 &&
+             data.acknowledged is bool;
+    }
+
+    function isValidBacktestRun(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 24 &&
+             data.timeframe is string && data.timeframe.size() >= 1 && data.timeframe.size() <= 10 &&
+             data.strategyName is string && data.strategyName.size() >= 1 && data.strategyName.size() <= 64 &&
+             data.totalTrades is int && data.totalTrades >= 0 &&
+             data.winRatePct is number && data.winRatePct >= 0.0 && data.winRatePct <= 100.0 &&
+             data.profitFactor is number && data.profitFactor >= 0.0 &&
+             data.maxDrawdownPct is number && data.maxDrawdownPct >= 0.0 && data.maxDrawdownPct <= 100.0 &&
+             data.netReturnPct is number &&
+             data.outOfSampleAccuracyPct is number && data.outOfSampleAccuracyPct >= 0.0 && data.outOfSampleAccuracyPct <= 100.0;
+    }
+
+    // --- User Profile & Scoped Subcollections ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'activeMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'activeMode', 'createdAt', 'updatedAt']) &&
+                       isValidTimestampsCreate(incoming()) &&
+                       isValidTraderProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidTraderProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       isValidTimestampsUpdate(incoming(), existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeMode', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /risk_settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'riskPercentage', 'fixedLot', 'useRiskSizing',
+                           'maxOpenPositions', 'maxDailyLossPct', 'maxEquityDrawdownPct',
+                           'maxSpreadPips', 'maxSlippagePips', 'maxOrderVolume',
+                           'defaultStopLossAtrMult', 'defaultTakeProfitAtrMult',
+                           'trailingStopEnabled', 'autoTradingEnabled', 'emergencyStopActive',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'riskPercentage', 'fixedLot', 'useRiskSizing',
+                           'maxOpenPositions', 'maxDailyLossPct', 'maxEquityDrawdownPct',
+                           'maxSpreadPips', 'maxSlippagePips', 'maxOrderVolume',
+                           'defaultStopLossAtrMult', 'defaultTakeProfitAtrMult',
+                           'trailingStopEnabled', 'autoTradingEnabled', 'emergencyStopActive',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidRiskSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidRiskSettings(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'riskPercentage', 'fixedLot', 'useRiskSizing',
+                           'maxOpenPositions', 'maxDailyLossPct', 'maxEquityDrawdownPct',
+                           'maxSpreadPips', 'maxSlippagePips', 'maxOrderVolume',
+                           'defaultStopLossAtrMult', 'defaultTakeProfitAtrMult',
+                           'trailingStopEnabled', 'autoTradingEnabled', 'emergencyStopActive',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /broker_profiles/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'providerType', 'gatewayUrl',
+                           'accountMode', 'accountCurrency', 'leverage', 'initialDemoBalance',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'providerType', 'gatewayUrl',
+                           'accountMode', 'accountCurrency', 'leverage', 'initialDemoBalance',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidBrokerProfile(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         isValidBrokerProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'providerType', 'gatewayUrl',
+                           'accountMode', 'accountCurrency', 'leverage', 'initialDemoBalance',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      match /trade_logs/{tradeId} {
+        allow get: if isOwner(userId) && isValidId(tradeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'ticket', 'symbol', 'side', 'accountMode', 'executionSource',
+                           'volume', 'entryPrice', 'exitPrice', 'stopLoss', 'takeProfit',
+                           'realizedPnL', 'commission', 'sessionName', 'closeReason',
+                           'openedAtMs', 'closedAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'ticket', 'symbol', 'side', 'accountMode', 'executionSource',
+                           'volume', 'entryPrice', 'exitPrice', 'stopLoss', 'takeProfit',
+                           'realizedPnL', 'commission', 'sessionName', 'closeReason',
+                           'openedAtMs', 'closedAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidTradeLog(incoming(), userId);
+
+        allow update: if false; // Closed trade audit trail is immutable
+        allow delete: if isOwner(userId) && isValidId(tradeId);
+      }
+
+      match /journal_entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'symbol', 'tradeTicket', 'setupTag', 'marketRegime',
+                           'emotionRating', 'notes', 'lessonsLearned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'symbol', 'tradeTicket', 'setupTag', 'marketRegime',
+                           'emotionRating', 'notes', 'lessonsLearned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidJournalEntry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         isValidJournalEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'symbol', 'tradeTicket', 'setupTag', 'marketRegime',
+                           'emotionRating', 'notes', 'lessonsLearned', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isOwner(userId) && isValidId(notifId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(notifId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'severity', 'title', 'message',
+                           'symbol', 'acknowledged', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'severity', 'title', 'message',
+                           'symbol', 'acknowledged', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidNotification(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(notifId) &&
+                         isValidNotification(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notifId);
+      }
+
+      match /backtest_runs/{runId} {
+        allow get: if isOwner(userId) && isValidId(runId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(runId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'symbol', 'timeframe', 'strategyName', 'totalTrades',
+                           'winRatePct', 'profitFactor', 'maxDrawdownPct', 'netReturnPct',
+                           'outOfSampleAccuracyPct', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'symbol', 'timeframe', 'strategyName', 'totalTrades',
+                           'winRatePct', 'profitFactor', 'maxDrawdownPct', 'netReturnPct',
+                           'outOfSampleAccuracyPct', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestampsCreate(incoming()) &&
+                         isValidBacktestRun(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(runId);
+      }
+    }
+  }
+}
