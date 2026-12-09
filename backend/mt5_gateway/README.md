@@ -34,4 +34,15 @@ export MT5_PORT="8765"
 python3 -m backend.mt5_gateway.server
 ```
 
-> **Production Note**: Bind to `127.0.0.1` behind a TLS reverse proxy (Nginx, Caddy, or Cloudflare Tunnel) so Android clients connect exclusively via `https://` and `wss://`.
+## MCP Gateway (`POST /mcp`, `GET /mcp/sse`, and `stdio`)
+
+The server exposes a Model Context Protocol (MCP) gateway for AI assistants (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`) supporting all pairs including **`XAUUSD`** (Gold):
+
+- **HTTP Streamable / SSE**: `POST http://127.0.0.1:8765/mcp` and `GET http://127.0.0.1:8765/mcp/sse` (with `Authorization: Bearer $MT5_GATEWAY_TOKEN`)
+- **Stdio MCP Host Launch**:
+  ```bash
+  python3 -m backend.mcp_gateway --transport stdio
+  ```
+- **Execution Safety**: `submit_broker_order` and `close_broker_position` remain disabled by default (`MCP_ALLOW_ORDER_EXECUTION=false`) and always require `confirm_execution=true` plus a connected MT5 broker terminal.
+
+> **Production Note**: Bind to `127.0.0.1` behind a TLS reverse proxy (Nginx, Caddy, or Cloudflare Tunnel) so clients connect exclusively via `https://` and `wss://`.

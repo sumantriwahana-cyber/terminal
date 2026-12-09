@@ -24,7 +24,7 @@ enum class Timeframe(
 }
 
 enum class AssetClass {
-    CRYPTO, FOREX
+    CRYPTO, FOREX, METALS
 }
 
 data class MarketSymbol(
@@ -56,6 +56,19 @@ data class MarketSymbol(
                 binanceSymbol = "btcusdt",
                 bybitSymbol = "BTCUSDT",
                 coinbaseProductId = "BTC-USD"
+            ),
+            MarketSymbol(
+                symbol = "XAUUSD",
+                displayName = "XAU / USD (Gold)",
+                assetClass = AssetClass.METALS,
+                baseCurrency = "XAU",
+                quoteCurrency = "USD",
+                priceDecimals = 2,
+                pipSize = 0.01,
+                contractSize = 100.0,
+                binanceSymbol = "paxgusdt",
+                bybitSymbol = "PAXGUSDT",
+                coinbaseProductId = "PAXG-USD"
             ),
             MarketSymbol(
                 symbol = "ETHUSDT",

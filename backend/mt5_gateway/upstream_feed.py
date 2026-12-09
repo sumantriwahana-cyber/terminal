@@ -41,6 +41,10 @@ FX_PAIRS = {
     "USDCHF": ("USD", "CHF", 0.0001),
 }
 
+METALS_PROXIES = {
+    "XAUUSD": ("PAXGUSDT", "PAXG-USD", "Gold Spot Proxy (PAXG)"),
+}
+
 
 def compute_market_session(symbol: str) -> tuple[str, str]:
     now = datetime.now(timezone.utc)
@@ -107,9 +111,11 @@ def fetch_upstream_tick(symbol: str) -> dict[str, Any] | None:
         except Exception:
             return None
 
-    # Crypto pair: Binance -> Coinbase failover
+    # Crypto or Metal Proxy pair: Binance -> Coinbase failover
+    binance_sym = METALS_PROXIES[sym][0] if sym in METALS_PROXIES else sym
+    provider_suffix = f" ({METALS_PROXIES[sym][2]})" if sym in METALS_PROXIES else " (Failover)"
     try:
-        data = _http_get_json(f"https://api.binance.com/api/v3/ticker/bookTicker?symbol={sym}")
+        data = _http_get_json(f"https://api.binance.com/api/v3/ticker/bookTicker?symbol={binance_sym}")
         bid = float(data["bidPrice"])
         ask = float(data["askPrice"])
         return {
@@ -120,7 +126,7 @@ def fetch_upstream_tick(symbol: str) -> dict[str, Any] | None:
             "tick_volume": float(data.get("bidQty", 0.0)) + float(data.get("askQty", 0.0)),
             "real_volume": 0.0,
             "timestamp_ms": now_ms,
-            "provider": "Binance Spot (Failover)",
+            "provider": f"Binance Spot{provider_suffix}",
             "market_session": session,
             "market_status": status,
         }
@@ -128,7 +134,7 @@ def fetch_upstream_tick(symbol: str) -> dict[str, Any] | None:
         pass
 
     base_coin = sym.removesuffix("USDT").removesuffix("USD")
-    cb_product = f"{base_coin}-USD"
+    cb_product = METALS_PROXIES[sym][1] if sym in METALS_PROXIES else f"{base_coin}-USD"
     try:
         data = _http_get_json(f"https://api.exchange.coinbase.com/products/{cb_product}/ticker")
         bid = float(data["bid"])
@@ -143,7 +149,7 @@ def fetch_upstream_tick(symbol: str) -> dict[str, Any] | None:
             "tick_volume": vol,
             "real_volume": vol,
             "timestamp_ms": now_ms,
-            "provider": "Coinbase Exchange (Failover)",
+            "provider": f"Coinbase Exchange{provider_suffix}",
             "market_session": session,
             "market_status": status,
         }
@@ -178,8 +184,10 @@ def fetch_upstream_candles(symbol: str, timeframe: str, limit: int = 200) -> tup
             return [], "ECB FX"
 
     interval = BINANCE_INTERVALS.get(tf, "15m")
+    binance_sym = METALS_PROXIES[sym][0] if sym in METALS_PROXIES else sym
+    provider_suffix = f" ({METALS_PROXIES[sym][2]})" if sym in METALS_PROXIES else " (Failover)"
     try:
-        rows = _http_get_json(f"https://api.binance.com/api/v3/klines?symbol={sym}&interval={interval}&limit={limit}")
+        rows = _http_get_json(f"https://api.binance.com/api/v3/klines?symbol={binance_sym}&interval={interval}&limit={limit}")
         out = [
             {
                 "time": int(r[0]),
@@ -191,15 +199,16 @@ def fetch_upstream_candles(symbol: str, timeframe: str, limit: int = 200) -> tup
             }
             for r in rows
         ]
-        return out, "Binance Spot (Failover)"
+        return out, f"Binance Spot{provider_suffix}"
     except Exception:
         pass
 
     base_coin = sym.removesuffix("USDT").removesuffix("USD")
+    cb_product = METALS_PROXIES[sym][1] if sym in METALS_PROXIES else f"{base_coin}-USD"
     granularity = COINBASE_GRANULARITY.get(tf, 900)
     try:
         rows = _http_get_json(
-            f"https://api.exchange.coinbase.com/products/{base_coin}-USD/candles?granularity={granularity}"
+            f"https://api.exchange.coinbase.com/products/{cb_product}/candles?granularity={granularity}"
         )
         out = [
             {
@@ -213,6 +222,6 @@ def fetch_upstream_candles(symbol: str, timeframe: str, limit: int = 200) -> tup
             for r in rows[:limit]
         ]
         out.sort(key=lambda c: c["time"])
-        return out, "Coinbase Exchange (Failover)"
+        return out, f"Coinbase Exchange{provider_suffix}"
     except Exception:
         return [], "Upstream Offline"

@@ -4,6 +4,7 @@ import com.example.data.firebase.RiskSettingsDoc
 import com.example.domain.backtest.BacktestConfig
 import com.example.domain.backtest.BacktestEngine
 import com.example.domain.backtest.BacktestStrategy
+import com.example.domain.model.AssetClass
 import com.example.domain.model.BrokerAccountInfo
 import com.example.domain.model.Candle
 import com.example.domain.model.DataFeedHealth
@@ -259,5 +260,45 @@ class QuantumEngineUnitTest {
         assertTrue(report.disclaimer.contains("HISTORICAL"))
         assertTrue(report.equityCurve.isNotEmpty())
         assertTrue(report.totalTrades >= 1)
+    }
+
+    @Test
+    fun xauUsdPair_configuredAndEvaluatedByRiskManager() {
+        val xau = MarketSymbol.DEFAULT_SYMBOLS.find { it.symbol == "XAUUSD" }
+        assertNotNull(xau)
+        assertEquals(AssetClass.METALS, xau!!.assetClass)
+        assertEquals(0.01, xau.pipSize, 1e-6)
+        assertEquals(2, xau.priceDecimals)
+
+        val now = System.currentTimeMillis()
+        val xauTick = MarketTick(
+            symbol = "XAUUSD",
+            bid = 2652.10,
+            ask = 2652.40,
+            last = 2652.25,
+            spread = 0.30,
+            spreadPips = 30.0,
+            high24h = 2665.0,
+            low24h = 2630.0,
+            changePct24h = 0.45,
+            tickVolume = 45.0,
+            realVolume = 450.0,
+            timestampMs = now,
+            latencyMs = 25L,
+            providerName = "Binance WS (PAXG Gold)",
+            marketSession = "NEW YORK",
+            marketStatus = "OPEN (PAXG Proxy)",
+            tradingHours = "Sun 22:00 - Fri 22:00 UTC"
+        )
+        val feed = DataFeedHealth(state = FeedConnectionState.CONNECTED, activeProvider = "Binance WS (PAXG Gold)", lastUpdateMs = now)
+        val acct = BrokerAccountInfo(
+            connected = true, accountMode = TradingMode.DEMO, balance = 25_000.0,
+            equity = 25_000.0, freeMargin = 24_000.0, leverage = 100
+        )
+        val settings = RiskSettingsDoc(maxSpreadPips = 50.0, maxOrderVolume = 5.0)
+        val req = OrderRequest(symbol = xau, side = OrderSide.BUY, volume = 0.5, stopLoss = 2635.0, takeProfit = 2685.0)
+
+        val res = RiskManager.evaluateOrder(req, TradingMode.DEMO, acct, emptyList(), xauTick, feed, settings)
+        assertTrue(res.approved)
     }
 }

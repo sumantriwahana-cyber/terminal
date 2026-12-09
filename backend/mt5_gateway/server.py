@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from .config import GatewayConfig, sanitize_symbol, sanitize_timeframe, sanitize_ticket
+from .mcp_gateway import McpGatewayHandler
 from .mt5_adapter import Mt5GatewayAdapter, Mt5GatewayError
 from .ws_server import WebSocketStreamHub
 
@@ -32,6 +33,7 @@ class Mt5GatewayServer:
         self.config = config
         self.adapter = adapter or Mt5GatewayAdapter(config=config)
         self.ws_hub = WebSocketStreamHub(config=config, adapter=self.adapter)
+        self.mcp_handler = McpGatewayHandler(config=config, adapter=self.adapter)
         self._server: asyncio.AbstractServer | None = None
         self.bound_port: int = config.port
 
@@ -98,6 +100,11 @@ class Mt5GatewayServer:
             await self.ws_hub.handle_websocket_upgrade(reader, writer, headers, query)
             return
 
+        # Check MCP Server-Sent Events stream (authenticated)
+        if method == "GET" and path == "/mcp/sse":
+            await self._handle_mcp_sse(writer, headers)
+            return
+
         # Standard HTTP request body
         content_length = 0
         if "content-length" in headers:
@@ -152,9 +159,10 @@ class Mt5GatewayServer:
                 "status": "ok",
                 "auth_configured": bool(self.config.gateway_token),
                 "mt5_sdk_available": self.adapter.sdk_available,
+                "mcp_enabled": True,
             }
 
-        # Fail-closed Bearer token enforcement for all /api/v1/* endpoints
+        # Fail-closed Bearer token enforcement for all /api/v1/* and /mcp endpoints
         if not self.config.gateway_token:
             return 503, {"error": "MT5_GATEWAY_TOKEN is not configured on gateway", "code": "AUTH_NOT_CONFIGURED"}
 
@@ -166,6 +174,22 @@ class Mt5GatewayServer:
         origin = headers.get("origin")
         if origin and not self.config.is_origin_allowed(origin):
             return 403, {"error": "CORS origin rejected", "code": "ORIGIN_FORBIDDEN"}
+
+        # MCP Streamable HTTP JSON-RPC 2.0 endpoint
+        if method == "POST" and path == "/mcp":
+            try:
+                decoded = json.loads(body_bytes.decode("utf-8")) if body_bytes else None
+            except Exception:
+                return 200, McpGatewayHandler._error_response(None, -32700, "Parse error")
+            if isinstance(decoded, list):
+                responses = []
+                for item in decoded:
+                    res = await self.mcp_handler.handle_jsonrpc(item)
+                    if res is not None:
+                        responses.append(res)
+                return (202, {}) if not responses else (200, responses)
+            res = await self.mcp_handler.handle_jsonrpc(decoded)
+            return (202, {}) if res is None else (200, res)
 
         body: dict[str, Any] = {}
         if body_bytes:
@@ -249,6 +273,55 @@ class Mt5GatewayServer:
 
         return 404, {"error": "Endpoint not found"}
 
+    async def _handle_mcp_sse(self, writer: asyncio.StreamWriter, headers: dict[str, str]) -> None:
+        origin = headers.get("origin")
+        if origin and not self.config.is_origin_allowed(origin):
+            await self._send_http_json(writer, 403, {"error": "CORS origin rejected"})
+            writer.close()
+            return
+        if not self.config.gateway_token:
+            await self._send_http_json(writer, 503, {"error": "MT5_GATEWAY_TOKEN not configured"})
+            writer.close()
+            return
+        auth_header = headers.get("authorization", "")
+        token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        if not self.config.verify_bearer_token(token):
+            await self._send_http_json(writer, 401, {"error": "Unauthorized"})
+            writer.close()
+            return
+
+        head = (
+            "HTTP/1.1 200 OK\r\n"
+            "Content-Type: text/event-stream\r\n"
+            "Cache-Control: no-cache\r\n"
+            "Connection: keep-alive\r\n"
+            "X-Content-Type-Options: nosniff\r\n\r\n"
+        ).encode("ascii")
+        writer.write(head)
+        writer.write(b"event: endpoint\ndata: /mcp\n\n")
+        await writer.drain()
+
+        try:
+            while self._server is not None:
+                await asyncio.sleep(self.config.heartbeat_interval_sec)
+                hb = json.dumps(
+                    {
+                        "health": self.adapter.get_health_snapshot().to_dict(),
+                        "validation": self.adapter.validator.telemetry.to_dict(),
+                    },
+                    separators=(",", ":"),
+                )
+                writer.write(f"event: heartbeat\ndata: {hb}\n\n".encode("utf-8"))
+                await writer.drain()
+        except Exception:
+            pass
+        finally:
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass
+
     @staticmethod
     async def _send_http_json(
         writer: asyncio.StreamWriter,
@@ -258,6 +331,7 @@ class Mt5GatewayServer:
     ) -> None:
         reasons = {
             200: "OK",
+            202: "Accepted",
             204: "No Content",
             400: "Bad Request",
             401: "Unauthorized",
@@ -269,7 +343,7 @@ class Mt5GatewayServer:
             502: "Bad Gateway",
             503: "Service Unavailable",
         }
-        body = b"" if status == 204 else json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        body = b"" if status in (202, 204) else json.dumps(payload, separators=(",", ":")).encode("utf-8")
         headers = [
             f"HTTP/1.1 {status} {reasons.get(status, 'OK')}",
             "Content-Type: application/json; charset=utf-8",

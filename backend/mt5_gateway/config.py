@@ -23,6 +23,7 @@ class GatewayConfig:
     mt5_terminal_path: str = ""
     allowed_origins: tuple[str, ...] = field(default_factory=tuple)
     allow_upstream_market_feed: bool = True
+    mcp_allow_order_execution: bool = False
     heartbeat_interval_sec: float = 5.0
     heartbeat_timeout_sec: float = 15.0
     tick_poll_interval_sec: float = 0.5
@@ -43,6 +44,9 @@ class GatewayConfig:
         allow_feed_raw = os.environ.get("MT5_ALLOW_UPSTREAM_MARKET_FEED", "true").strip().lower()
         allow_feed = allow_feed_raw in ("1", "true", "yes", "on")
 
+        mcp_exec_raw = os.environ.get("MCP_ALLOW_ORDER_EXECUTION", "false").strip().lower()
+        mcp_exec = mcp_exec_raw in ("1", "true", "yes", "on")
+
         return cls(
             host=os.environ.get("MT5_HOST", "127.0.0.1").strip() or "127.0.0.1",
             port=port,
@@ -53,6 +57,7 @@ class GatewayConfig:
             mt5_terminal_path=os.environ.get("MT5_TERMINAL_PATH", "").strip(),
             allowed_origins=origins,
             allow_upstream_market_feed=allow_feed,
+            mcp_allow_order_execution=mcp_exec,
         )
 
     def verify_bearer_token(self, provided_token: str | None) -> bool:

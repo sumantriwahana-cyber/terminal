@@ -157,7 +157,7 @@ class MarketDataManager(
                         )
                         runMt5GatewayPollingLoop(symbol, timeframe, maxCycles = 5)
                     }
-                } else if (symbol.assetClass == AssetClass.CRYPTO) {
+                } else if (symbol.assetClass == AssetClass.CRYPTO || symbol.assetClass == AssetClass.METALS) {
                     val wsSuccess = runBinanceOrCoinbaseWebSocket(symbol, timeframe)
                     if (!wsSuccess && isActive) {
                         // Failover to live Bybit / Coinbase REST tick & candle polling
@@ -211,11 +211,12 @@ class MarketDataManager(
         val latch = kotlinx.coroutines.CompletableDeferred<Boolean>()
         val request = Request.Builder().url(wsUrl).build()
 
+        val wsLabel = if (symbol.assetClass == AssetClass.METALS) "Binance WS (PAXG Gold)" else "Binance WS"
         val ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _health.value = _health.value.copy(
                     state = FeedConnectionState.CONNECTED,
-                    activeProvider = "Binance WS",
+                    activeProvider = wsLabel,
                     lastError = null
                 )
             }
@@ -228,7 +229,7 @@ class MarketDataManager(
                     val data = root.optJSONObject("data") ?: return
                     if (stream.endsWith("@bookTicker")) {
                         val s = data.optString("s")
-                        if (!s.equals(symbol.symbol, ignoreCase = true)) return
+                        if (!s.equals(symbol.symbol, ignoreCase = true) && !s.equals(binanceSym, ignoreCase = true)) return
                         val bid = data.optString("b").toDoubleOrNull() ?: return
                         val ask = data.optString("a").toDoubleOrNull() ?: return
                         val eventTime = data.optLong("E", receiveMs)
@@ -241,12 +242,12 @@ class MarketDataManager(
                             volume = volume24hCache,
                             ts = receiveMs,
                             latencyMs = latency,
-                            provider = "Binance WS"
+                            provider = wsLabel
                         )
                     } else if (stream.contains("@kline_")) {
                         val k = data.optJSONObject("k") ?: return
                         val kSym = k.optString("s")
-                        if (!kSym.equals(symbol.symbol, ignoreCase = true)) return
+                        if (!kSym.equals(symbol.symbol, ignoreCase = true) && !kSym.equals(binanceSym, ignoreCase = true)) return
                         val openTime = k.optLong("t")
                         val open = k.optString("o").toDoubleOrNull() ?: return
                         val high = k.optString("h").toDoubleOrNull() ?: return
@@ -562,7 +563,7 @@ class MarketDataManager(
             val mt5 = fetchMt5GatewayCandles(symbol, timeframe, limit)
             if (mt5.candles.isNotEmpty()) return mt5
         }
-        return if (symbol.assetClass == AssetClass.CRYPTO) {
+        return if (symbol.assetClass == AssetClass.CRYPTO || symbol.assetClass == AssetClass.METALS) {
             val binance = fetchBinanceCandles(symbol, timeframe, limit)
             if (binance.candles.isNotEmpty()) return binance
             val bybit = fetchBybitCandles(symbol, timeframe, limit)
@@ -615,12 +616,13 @@ class MarketDataManager(
         timeframe: Timeframe,
         limit: Int
     ): CandleFetchResult {
-        val bSym = symbol.symbol
+        val bSym = (symbol.binanceSymbol ?: symbol.symbol).uppercase()
+        val label = if (symbol.assetClass == AssetClass.METALS) "Binance REST (PAXG Gold)" else "Binance REST"
         val start = System.currentTimeMillis()
         return try {
             val url = "https://api.binance.com/api/v3/klines?symbol=$bSym&interval=${timeframe.binanceInterval}&limit=$limit"
             client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                if (!resp.isSuccessful) return CandleFetchResult(emptyList(), "Binance REST", 0L)
+                if (!resp.isSuccessful) return CandleFetchResult(emptyList(), label, 0L)
                 val arr = JSONArray(resp.body?.string().orEmpty())
                 val out = ArrayList<Candle>(arr.length())
                 for (i in 0 until arr.length()) {
@@ -637,10 +639,10 @@ class MarketDataManager(
                         )
                     )
                 }
-                CandleFetchResult(out, "Binance REST", System.currentTimeMillis() - start)
+                CandleFetchResult(out, label, System.currentTimeMillis() - start)
             }
         } catch (_: Exception) {
-            CandleFetchResult(emptyList(), "Binance REST", 0L)
+            CandleFetchResult(emptyList(), label, 0L)
         }
     }
 
@@ -718,7 +720,8 @@ class MarketDataManager(
 
     private fun fetchBinance24hStats(symbol: MarketSymbol) {
         try {
-            val url = "https://api.binance.com/api/v3/ticker/24hr?symbol=${symbol.symbol}"
+            val bSym = (symbol.binanceSymbol ?: symbol.symbol).uppercase()
+            val url = "https://api.binance.com/api/v3/ticker/24hr?symbol=$bSym"
             client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
                 if (!resp.isSuccessful) return
                 val obj = JSONObject(resp.body?.string().orEmpty())
@@ -989,6 +992,21 @@ class MarketDataManager(
                 else -> "PACIFIC"
             }
             return Triple(session, "OPEN 24/7", "Continuous 00:00-24:00 UTC")
+        } else if (symbol.assetClass == AssetClass.METALS) {
+            val session = when (hour) {
+                in 0..7 -> "ASIA BULLION"
+                in 8..12 -> "LONDON LBMA"
+                in 13..16 -> "LDN / NY COMEX"
+                in 17..21 -> "NEW YORK"
+                else -> "SYDNEY"
+            }
+            val status = if (customMt5GatewayUrl.isBlank()) "OPEN (PAXG Proxy)" else {
+                val isWeekend = day == Calendar.SATURDAY ||
+                    (day == Calendar.SUNDAY && hour < 22) ||
+                    (day == Calendar.FRIDAY && hour >= 22)
+                if (isWeekend) "WEEKEND CLOSED" else "OPEN"
+            }
+            return Triple(session, status, "Sun 22:00 - Fri 22:00 UTC")
         } else {
             val isWeekend = day == Calendar.SATURDAY ||
                 (day == Calendar.SUNDAY && hour < 22) ||

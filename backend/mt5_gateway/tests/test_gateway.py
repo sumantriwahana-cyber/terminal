@@ -119,8 +119,12 @@ class FakeMt5Sdk:
     def symbol_info_tick(self, symbol: str) -> FakeTick:
         self.tick_seq += 1
         now_ms = int(time.time() * 1000) + self.tick_seq
-        base = 1.0850 if symbol == "EURUSD" else 64250.0 + (self.tick_seq * 0.5)
-        spread = 0.0002 if symbol == "EURUSD" else 2.5
+        if symbol == "EURUSD":
+            base, spread = 1.0850, 0.0002
+        elif symbol == "XAUUSD":
+            base, spread = 2652.40 + (self.tick_seq * 0.1), 0.30
+        else:
+            base, spread = 64250.0 + (self.tick_seq * 0.5), 2.5
         return FakeTick(
             bid=base,
             ask=base + spread,
@@ -132,7 +136,12 @@ class FakeMt5Sdk:
 
     def copy_rates_from_pos(self, symbol: str, timeframe: int, start_pos: int, count: int) -> list[dict[str, Any]]:
         now_sec = int(time.time()) - (count * 900)
-        base = 1.0800 if symbol == "EURUSD" else 64000.0
+        if symbol == "EURUSD":
+            base = 1.0800
+        elif symbol == "XAUUSD":
+            base = 2645.0
+        else:
+            base = 64000.0
         rows = []
         for i in range(count):
             o = base + i * 0.1
@@ -450,6 +459,139 @@ class LiveServerHttpAndWebSocketTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("pong", seen_types)
         self.assertIn("heartbeat", seen_types)
         self.assertTrue(seen_eurusd)
+
+
+class McpGatewayLiveTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.token = "mcp-test-bearer-token-4455"
+        self.config = GatewayConfig(
+            host="127.0.0.1",
+            port=0,
+            gateway_token=self.token,
+            mcp_allow_order_execution=False,
+            heartbeat_interval_sec=0.3,
+        )
+        self.sdk = FakeMt5Sdk(trade_mode=ACCOUNT_TRADE_MODE_DEMO)
+        self.adapter = Mt5GatewayAdapter(config=self.config, sdk=self.sdk)
+        self.adapter.connect(login="8841001", mode="DEMO")
+        self.server = Mt5GatewayServer(config=self.config, adapter=self.adapter)
+        self.port = await self.server.start()
+
+    async def asyncTearDown(self) -> None:
+        await self.server.stop()
+
+    def _mcp_call(self, payload: dict[str, Any], auth: bool = True) -> tuple[int, Any]:
+        url = f"http://127.0.0.1:{self.port}/mcp"
+        headers = {"Content-Type": "application/json"}
+        if auth:
+            headers["Authorization"] = f"Bearer {self.token}"
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                raw = resp.read().decode("utf-8")
+                return resp.status, (json.loads(raw) if raw else None)
+        except urllib.error.HTTPError as err:
+            raw = err.read().decode("utf-8")
+            return err.code, (json.loads(raw) if raw else None)
+
+    async def test_mcp_initialize_tools_xauusd_resources_and_execution_guard(self) -> None:
+        # Unauthenticated MCP call blocked
+        code, _ = await asyncio.to_thread(
+            self._mcp_call, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, False
+        )
+        self.assertEqual(code, 401)
+
+        # Initialize handshake
+        code, init_resp = await asyncio.to_thread(
+            self._mcp_call, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, True
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "quantum-ai-mcp-gateway")
+
+        # tools/list + get_supported_pairs includes XAUUSD
+        _, tools_resp = await asyncio.to_thread(
+            self._mcp_call, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}, True
+        )
+        tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+        self.assertIn("get_live_tick", tool_names)
+        self.assertIn("get_technical_analysis", tool_names)
+        self.assertIn("submit_broker_order", tool_names)
+
+        _, pairs_resp = await asyncio.to_thread(
+            self._mcp_call,
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_supported_pairs", "arguments": {}}},
+            True,
+        )
+        symbols = [p["symbol"] for p in pairs_resp["result"]["structuredContent"]["pairs"]]
+        self.assertIn("XAUUSD", symbols)
+
+        # Live tick + technical analysis for XAUUSD
+        _, xau_tick_resp = await asyncio.to_thread(
+            self._mcp_call,
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_live_tick", "arguments": {"symbol": "XAUUSD"}}},
+            True,
+        )
+        xau_tick = xau_tick_resp["result"]["structuredContent"]
+        self.assertEqual(xau_tick["symbol"], "XAUUSD")
+        self.assertGreater(xau_tick["bid"], 2000.0)
+
+        _, xau_ta_resp = await asyncio.to_thread(
+            self._mcp_call,
+            {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {"name": "get_technical_analysis", "arguments": {"symbol": "XAUUSD", "timeframe": "M15"}},
+            },
+            True,
+        )
+        ta = xau_ta_resp["result"]["structuredContent"]
+        self.assertEqual(ta["symbol"], "XAUUSD")
+        self.assertIn("ema_slope_atr", ta)
+
+        # Execution guard blocks order submission while mcp_allow_order_execution=False
+        _, blocked_order = await asyncio.to_thread(
+            self._mcp_call,
+            {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "submit_broker_order",
+                    "arguments": {"symbol": "XAUUSD", "side": "BUY", "volume": 0.1, "confirm_execution": True},
+                },
+            },
+            True,
+        )
+        self.assertTrue(blocked_order["result"]["isError"])
+        self.assertEqual(blocked_order["result"]["structuredContent"]["code"], "MCP_EXECUTION_DISABLED")
+
+        # Resources read for XAUUSD
+        _, res_read = await asyncio.to_thread(
+            self._mcp_call,
+            {"jsonrpc": "2.0", "id": 7, "method": "resources/read", "params": {"uri": "quantum://market/tick/XAUUSD"}},
+            True,
+        )
+        self.assertEqual(res_read["result"]["contents"][0]["mimeType"], "application/json")
+
+    async def test_mcp_sse_endpoint_announcement(self) -> None:
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+        req = (
+            "GET /mcp/sse HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.port}\r\n"
+            f"Authorization: Bearer {self.token}\r\n\r\n"
+        ).encode("ascii")
+        writer.write(req)
+        await writer.drain()
+
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=2.0)
+        self.assertIn(b"text/event-stream", head)
+        evt = await asyncio.wait_for(reader.readuntil(b"\n\n"), timeout=2.0)
+        self.assertIn(b"event: endpoint", evt)
+        self.assertIn(b"data: /mcp", evt)
+
+        writer.close()
+        await writer.wait_closed()
 
 
 if __name__ == "__main__":
