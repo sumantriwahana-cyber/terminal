@@ -28,7 +28,7 @@ PostgreSQL / TimescaleDB (production)  ·  SQLite file (development, tests)
 | Auth | `src/lib/auth/*` | bcrypt hashing, HS256 access tokens, opaque refresh tokens, guards |
 | Billing | `src/lib/billing/*` | Plan matrix, entitlements, feature checks |
 | Market data | `src/lib/market/*` | Provider adapters, symbol catalog, caching, honest status labels |
-| Indicators | `src/lib/indicators/*` | 80+ indicator definitions on one math core |
+| Indicators | `src/lib/indicators/*` | 71 registered indicator definitions on one math core |
 | Analysis | `src/lib/analysis/*` | Market context shared by signals, AI and scanner |
 | Signals | `src/lib/signals/engine.ts` | Ten weighted confluence factors, setup builder, expiry |
 | Scanner | `src/lib/scanner/*` | Rule evaluation across symbols/timeframes |

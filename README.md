@@ -15,7 +15,7 @@ MetaTrader 5 gateway, and the original Android client.
 
 - **Charts** — candles, bars, line, area, baseline, Heikin Ashi, Renko, range bars and
   line break; 12 drawing tools; pane-based indicators; resizable panels.
-- **Indicators** — 80+ definitions on one math core (trend, momentum, volatility,
+- **Indicators** — 71 indicator definitions on one math core (trend, momentum, volatility,
   volume incl. volume profile/CVD, pivots, Fibonacci, liquidity zones, candle patterns,
   BOS/CHoCH) with MT5 equivalences.
 - **Signals** — ten weighted confluence factors produce BUY/SELL/HOLD with entry, stop,

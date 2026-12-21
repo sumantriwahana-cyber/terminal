@@ -212,7 +212,7 @@ export function planForNewUser(): PlanId {
 export const PLAN_COMPARISON: Array<{ feature: string; availability: Record<PlanId, boolean> }> = [
   { feature: 'Candlestick charting & 20+ timeframes', availability: { free: true, basic: true, pro: true, premium: true, admin: true } },
   { feature: 'Core indicators (SMA/EMA/RSI/MACD/BB/ATR/Volume)', availability: { free: true, basic: true, pro: true, premium: true, admin: true } },
-  { feature: 'Full indicator library (80+ indicators)', availability: { free: false, basic: true, pro: true, premium: true, admin: true } },
+  { feature: 'Full indicator library (71 indicators)', availability: { free: false, basic: true, pro: true, premium: true, admin: true } },
   { feature: 'Deterministic AI market summary', availability: { free: true, basic: true, pro: true, premium: true, admin: true } },
   { feature: 'LLM market analysis (bring your own key)', availability: { free: false, basic: false, pro: true, premium: true, admin: true } },
   { feature: 'Multi-chart workspace (2–8 charts)', availability: { free: false, basic: false, pro: true, premium: true, admin: true } },
