@@ -84,7 +84,27 @@ async function createSqliteClient(file: string): Promise<DbClient> {
 // ── PostgreSQL driver ────────────────────────────────────────────────────────
 async function createPostgresClient(url: string): Promise<DbClient> {
   const pg = await import('pg');
-  const pool = new pg.Pool({ connectionString: url, max: 10, idleTimeoutMillis: 30_000 });
+  // BIGINT columns hold unix milliseconds. node-postgres returns int8 as a string
+  // by default, which would break arithmetic and `new Date(...)`. Parse as number:
+  // every timestamp in this schema is far below Number.MAX_SAFE_INTEGER.
+  pg.types.setTypeParser(20, (value: string) => Number(value));
+  pg.types.setTypeParser(1700, (value: string) => Number(value));
+
+  // Managed Postgres (Supabase, Neon, RDS) terminates TLS with a provider CA that
+  // is not in the container trust store. Accept the encrypted connection without
+  // certificate pinning, but never disable TLS itself.
+  const needsSsl =
+    /(^|\?|&)sslmode=require\b/.test(url) ||
+    /supabase\.(co|com|net)/.test(url) ||
+    /neon\.tech|render\.com|amazonaws\.com/.test(url) ||
+    process.env.DATABASE_SSL === 'true';
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 15_000,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
   return {
     dialect: 'postgres',
     async all<T>(sql: string, params: unknown[] = []) {

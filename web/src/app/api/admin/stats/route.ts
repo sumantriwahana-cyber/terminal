@@ -24,17 +24,25 @@ export const GET = route(async () => {
     client.get<{ c: number }>("SELECT COUNT(*) AS c FROM watchlists"),
     client.get<{ c: number }>("SELECT COUNT(*) AS c FROM paper_positions WHERE status = 'open'"),
     client.all('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 20'),
-    client.all<{ day: string; c: number }>(
-      `SELECT substr(CAST(created_at / 1000 AS TEXT), 1, 10) AS day, COUNT(*) AS c FROM users WHERE created_at >= ? GROUP BY day ORDER BY day`,
-      [monthStart],
-    ),
+    client.all<{ created_at: number }>('SELECT created_at FROM users WHERE created_at >= ?', [monthStart]),
   ]);
+
+  // Group signups by UTC calendar day in application code so the result is identical
+  // on SQLite and PostgreSQL (no dialect-specific date formatting).
+  const signupsByDayBuckets = new Map<string, number>();
+  for (const row of signupsByDay) {
+    const day = new Date(Number(row.created_at)).toISOString().slice(0, 10);
+    signupsByDayBuckets.set(day, (signupsByDayBuckets.get(day) ?? 0) + 1);
+  }
+  const signups = [...signupsByDayBuckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, c]) => ({ day, c }));
 
   return jsonOk({
     users: {
       total: users?.c ?? 0,
       planDistribution: plans,
-      signupsLast30Days: signupsByDay,
+      signupsLast30Days: signups,
       activeSubscriptions: subs?.c ?? 0,
       newToday: await client.get<{ c: number }>('SELECT COUNT(*) AS c FROM users WHERE created_at >= ?', [dayStart]),
     },
