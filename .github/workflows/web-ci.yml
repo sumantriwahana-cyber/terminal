@@ -1,0 +1,36 @@
+name: web
+
+on:
+  push:
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-ci.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      AUTH_SECRET: ci-only-secret-value-with-at-least-32-characters
+      DATABASE_URL: file:./data/ci.db
+      MARKET_DATA_PROVIDERS: synthetic
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm run build
