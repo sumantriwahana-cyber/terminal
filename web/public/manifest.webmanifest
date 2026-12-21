@@ -1,0 +1,10 @@
+{
+  "name": "QUANTUM AI TRADING TERMINAL",
+  "short_name": "Quantum Terminal",
+  "description": "Multi-asset charting, confluence signals, scanner, strategy tester and paper trading.",
+  "start_url": "/terminal",
+  "display": "standalone",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

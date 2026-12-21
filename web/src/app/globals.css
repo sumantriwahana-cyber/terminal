@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+:root {
+  --q-bg: #0b0e14;
+  --q-panel: #111722;
+  --q-panel-2: #0e1420;
+  --q-border: #252d3a;
+  --q-border-soft: #1b2230;
+  --q-text: #e6ebf2;
+  --q-muted: #8b97a8;
+  --q-cyan: #22d3ee;
+  --q-cyan-dim: #0e7490;
+  --q-bull: #22c55e;
+  --q-bear: #ef4444;
+  --q-warn: #f59e0b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  padding: 0;
+  margin: 0;
+  background: var(--q-bg);
+  color: var(--q-text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+::selection {
+  background: rgba(34, 211, 238, 0.28);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #263042;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+.q-panel {
+  background: var(--q-panel);
+  border: 1px solid var(--q-border);
+  border-radius: 10px;
+}
+
+.q-glass {
+  background: rgba(17, 23, 34, 0.82);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--q-border);
+}
+
+.q-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 7px;
+  border: 1px solid var(--q-border);
+  background: #151d2b;
+  color: var(--q-text);
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.q-btn:hover {
+  background: #1b2536;
+  border-color: #334155;
+}
+.q-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.q-btn-primary {
+  background: linear-gradient(180deg, #0ea5b7, #0b7f8d);
+  border-color: #0e93a5;
+  color: #eafcff;
+  font-weight: 600;
+}
+.q-btn-primary:hover {
+  background: linear-gradient(180deg, #12b6ca, #0d8c9c);
+}
+.q-input {
+  width: 100%;
+  background: #0d1420;
+  border: 1px solid var(--q-border);
+  border-radius: 7px;
+  color: var(--q-text);
+  padding: 8px 10px;
+  font-size: 13px;
+  outline: none;
+}
+.q-input:focus {
+  border-color: var(--q-cyan-dim);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12);
+}
+.q-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--q-border);
+  color: var(--q-muted);
+}
+.q-tab {
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: var(--q-muted);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.q-tab[data-active="true"] {
+  color: var(--q-text);
+  border-bottom-color: var(--q-cyan);
+}
+.q-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.q-mono {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.q-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.q-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--q-muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--q-border);
+  position: sticky;
+  top: 0;
+  background: var(--q-panel);
+  z-index: 1;
+}
+.q-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--q-border-soft);
+}
+.q-table tbody tr:hover {
+  background: rgba(34, 211, 238, 0.04);
+}
+.q-bull { color: var(--q-bull); }
+.q-bear { color: var(--q-bear); }
+.q-muted { color: var(--q-muted); }
+.q-warn { color: var(--q-warn); }
+.q-skeleton {
+  background: linear-gradient(90deg, #131a26 25%, #1a2434 50%, #131a26 75%);
+  background-size: 200% 100%;
+  animation: q-shimmer 1.4s infinite;
+  border-radius: 6px;
+}
+@keyframes q-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.q-fade-in {
+  animation: q-fade 180ms ease-out;
+}
+@keyframes q-fade {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
