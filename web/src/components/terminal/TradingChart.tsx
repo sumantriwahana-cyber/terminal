@@ -429,6 +429,10 @@ export function TradingChart(props: Props) {
   }, [buildToken, chartType, indicatorsSignature, symbol, timeframe, digits, magnet]);
 
   // ── Drawing interaction ───────────────────────────────────────────────────
+  useEffect(() => {
+    pendingPointRef.current = null;
+    setPendingPoint(null);
+  }, [activeTool]);
   const coordinateToPoint = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const chart = chartRef.current;
@@ -467,7 +471,7 @@ export function TradingChart(props: Props) {
             const distance = Math.hypot(px - x, py - y);
             if (!best || distance < best.distance) best = { id: drawing.id, distance };
           }
-          if (drawing.tool === 'horizontal' || drawing.tool === 'vertical') {
+          if ((drawing.tool === 'horizontal' || drawing.tool === 'vertical') && drawing.points[0]) {
             const py = main.priceToCoordinate(drawing.points[0].price);
             const px = chart.timeScale().timeToCoordinate(drawing.points[0].time as UTCTimestamp);
             const distance = drawing.tool === 'horizontal' ? (py === null ? Infinity : Math.abs(py - y)) : px === null ? Infinity : Math.abs(px - x);
@@ -486,7 +490,7 @@ export function TradingChart(props: Props) {
           id: Math.random().toString(36).slice(2, 10),
           tool: activeTool,
           points: [point],
-          color: '#22d3ee',
+          color: activeTool === 'text' ? drawingColor : drawingColor,
           payload: activeTool === 'text' ? { text: 'Note' } : undefined,
         });
         return;
@@ -507,7 +511,7 @@ export function TradingChart(props: Props) {
         id: Math.random().toString(36).slice(2, 10),
         tool: activeTool,
         points: [first, point],
-        color: activeTool === 'measure' ? '#22d3ee' : activeTool.includes('short') ? '#ef4444' : activeTool.includes('long') ? '#22c55e' : '#22d3ee',
+        color: activeTool.includes('short') ? '#ef4444' : activeTool.includes('long') ? '#22c55e' : drawingColor,
         payload:
           activeTool === 'long-position' || activeTool === 'short-position'
             ? { risk, reward: risk * 2, target: activeTool === 'long-position' ? point.price + risk * 2 : point.price - risk * 2 }

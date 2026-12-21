@@ -267,6 +267,7 @@ export function AlertsPanel() {
   const { symbol } = useTerminalStore();
   const [kind, setKind] = useState('price_above');
   const [value, setValue] = useState('');
+  const [signalAction, setSignalAction] = useState('STRONG_BUY');
   const queryClient = useQueryClient();
 
   const lists = useQuery({
@@ -283,7 +284,18 @@ export function AlertsPanel() {
   });
 
   const create = useMutation({
-    mutationFn: () => api.post('/api/alerts', { symbol, kind, value: value ? Number(value) : undefined, timeframe: 'M15' }),
+    mutationFn: () =>
+      api.post('/api/alerts', {
+        symbol,
+        kind,
+        value:
+          kind === 'signal_action'
+            ? signalAction
+            : value
+              ? Number(value)
+              : undefined,
+        timeframe: 'M15',
+      }),
     onSuccess: () => {
       toast('Alert created — evaluated server-side', 'success');
       setValue('');
@@ -310,9 +322,15 @@ export function AlertsPanel() {
           <select className="q-input px-2 py-1 text-[11px]" value={kind} onChange={(e) => setKind(e.target.value)}>
             {lists.data?.kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
           </select>
-          {requiresValue && (
+          {kind === 'signal_action' ? (
+            <select className="q-input px-2 py-1 text-[11px]" value={signalAction} onChange={(e) => setSignalAction(e.target.value)}>
+              {['STRONG_BUY', 'BUY', 'HOLD', 'SELL', 'STRONG_SELL'].map((action) => (
+                <option key={action} value={action}>{action.replace('_', ' ')}</option>
+              ))}
+            </select>
+          ) : requiresValue ? (
             <input className="q-input px-2 py-1 text-[11px]" placeholder="Level / threshold" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" />
-          )}
+          ) : null}
           <button type="button" className="q-btn q-btn-primary w-full justify-center" onClick={() => create.mutate()} disabled={create.isPending || (requiresValue && !value)}>
             {create.isPending ? 'Creating…' : 'Create alert'}
           </button>
