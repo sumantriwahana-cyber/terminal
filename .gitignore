@@ -18,3 +18,15 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+
+# QUANTUM web platform
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+*.db
+__pycache__/
+.pytest_cache/
+.venv/
+backend/api/quantum.db
+backend/api/test_*.db
+*.tsbuildinfo
